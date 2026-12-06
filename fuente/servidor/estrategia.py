@@ -132,6 +132,9 @@ def objetivo(m: Moneda, btc: dict, en_universo: bool, filtro: float = 0.0) -> in
 COSTO_IDA_VUELTA = 0.002   # comisiones + deslizamiento de entrar y salir: el stop "en la entrada" los cubre
 
 
+RIESGO_TOPE = 0.01   # nunca se pierde mas del 1 % del capital en una operacion (limite que no se afloja)
+
+
 def niveles(op: dict, tp1_atr: float, tp1_frac: float, tp2_atr: float, tp2_frac: float, paso: float) -> dict:
     """Cerebro 2: los dos precios de cobro, las cantidades de cada cobro y el stop que corresponde a cada etapa.
        etapa 0: stop inicial (3 ATR) · etapa 1 (tras cobrar 1.º): stop en la entrada · etapa 2 (tras el 2.º): stop asegura +1 ATR."""
@@ -141,7 +144,7 @@ def niveles(op: dict, tp1_atr: float, tp1_frac: float, tp2_atr: float, tp2_frac:
     q1 = max(0.0, min(redondear(ini * tp1_frac + paso / 2, paso), redondear(ini - paso, paso)))
     q2 = max(0.0, min(redondear((ini - q1) * tp2_frac + paso / 2, paso), redondear(ini - q1 - paso, paso)))
     return {"tp1": e + l * tp1_atr * a, "tp2": e + l * tp2_atr * a, "q1": q1, "q2": q2,
-            "stop1": e * (1 + l * COSTO_IDA_VUELTA), "stop2": e + l * tp1_atr * a}
+            "stop1": e * (1 + l * COSTO_IDA_VUELTA), "stop2": e + l * tp1_atr * a, "paso": paso}
 
 
 def stop_de_etapa(op: dict, nv: dict, stop_inicial: float) -> float:
@@ -149,7 +152,7 @@ def stop_de_etapa(op: dict, nv: dict, stop_inicial: float) -> float:
 
 
 def motivo_entrada_txt(lado: int) -> str:
-    return "Cobra un tercio al ganar 1 ATR (lo demás ya no puede perder), la mitad del resto a 3 ATR y deja correr lo último."
+    return "Cobra un tercio al ganar 1,25 ATR (lo demás ya no puede perder), un tercio del resto a 4 ATR y deja correr lo último."
 
 
 def motivo_entrada(m: Moneda, lado: int, entrada: int, dias: int) -> str:
@@ -192,7 +195,15 @@ def tamano(capital: float, bruto: float, m: Moneda, lado: int, reglas: dict, rie
     nominal = min(riesgo * capital / dist * m.precio, peso_max * capital, exposicion_max * capital - bruto)
     cant = redondear(nominal / m.precio, reglas["paso"])
     if cant < reglas["min_cant"] or cant * m.precio < reglas["minimo"]:
-        piso = max(reglas["minimo"], max(reglas["min_cant"], reglas["paso"]) * m.precio)
-        return 0.0, 0.0, f"la operación mínima en Binance es de {piso:.2f} USDT y con el riesgo permitido llego a {max(nominal, 0):.2f}"
+        # Con poco capital, redondear hacia abajo deja la orden bajo el minimo de Binance. Se sube al minimo SOLO si lo que
+        # se perderia en el stop no pasa del tope duro de 1 % del capital (ni del peso maximo ni de la exposicion).
+        piso = max(reglas["min_cant"], redondear(reglas["minimo"] / m.precio, reglas["paso"], arriba=True))
+        riesgo_piso = piso * dist / capital if capital > 0 else 1.0
+        cabe = piso * m.precio <= min(peso_max * capital, exposicion_max * capital - bruto)
+        if riesgo_piso > RIESGO_TOPE or not cabe:
+            return 0.0, 0.0, (f"la operación mínima en Binance es de {piso * m.precio:.2f} USDT y arriesgaría "
+                              f"{100 * riesgo_piso:.2f} % del capital (tope 1 %)" if cabe else
+                              f"la operación mínima en Binance ({piso * m.precio:.2f} USDT) no cabe en el límite por posición")
+        cant = piso
     stop = redondear(stop, reglas["tick"], arriba=lado > 0)   # el stop nunca queda mas lejos de lo calculado
     return cant, stop, None

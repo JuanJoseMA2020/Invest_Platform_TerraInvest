@@ -86,8 +86,9 @@ App.registrar({
 
       <div data-p="bot">
         <div class="row" id="fx-chips" style="margin:-4px 0 14px"></div>
-        <div class="grid g4 kpis">
+        <div class="grid g5 kpis">
           <div class="card kpi"><span>Patrimonio</span><b id="fb-eq" class="num">—</b><span id="fb-eqs"></span></div>
+          <div class="card kpi"><span>Guardado en ahorro</span><b id="fb-ah" class="num up">—</b><span id="fb-ahs"></span></div>
           <div class="card kpi"><span>Ganado / perdido</span><b id="fb-res" class="num">—</b><span id="fb-ress"></span></div>
           <div class="card kpi"><span>Caída desde el máximo</span><b id="fb-dd" class="num">—</b><span>freno: se detiene al ${App.fmt.pct(0.3, 0, false)}</span></div>
           <div class="card kpi"><span>Operaciones cerradas</span><b id="fb-n" class="num">—</b><span id="fb-ns"></span></div>
@@ -97,20 +98,22 @@ App.registrar({
           <div class="card"><h3>Cómo decide</h3>
             <ul class="clean small" style="margin-top:10px">
               <li><b>Entra</b> una vez al día (7:00 p. m. de Colombia): largos si Bitcoin está más de 5 % sobre su media de 100 días y la moneda rompe su máximo de 20 días; cortos al revés. Si Bitcoin está pegado a su media (mercado indeciso), no abre.</li>
-              <li><b>Cobra en escalones, registrados en Binance:</b> cuando gana 1 vez el movimiento diario normal (ATR) cierra <b>un tercio</b> y el stop pasa a la entrada: lo que queda <b>ya no puede perder</b>. A 3 ATR cobra la <b>mitad del resto</b> y el stop asegura ganancia. Lo último sigue corriendo.</li>
+              <li><b>Cobra en escalones, registrados en Binance:</b> cuando gana 1,25 veces el movimiento diario normal (ATR) cierra <b>un tercio</b> y el stop pasa a la entrada: lo que queda <b>ya no puede perder</b>. A 4 ATR cobra <b>un tercio del resto</b> y el stop asegura ganancia. Lo último sigue corriendo.</li>
+              <li><b>Guarda lo ganado:</b> cada día, la ganancia ya cerrada pasa a <b>ahorro</b> (Simple Earn) y deja de arriesgarse. Si luego pierde, el ahorro no se toca.</li>
               <li><b>Sale</b> del resto si la tendencia se rompe (mínimo o máximo de 10 días) o si Bitcoin cruza su media.</li>
               <li>Arriesga <b>0,75 %</b> del capital por operación, con stop inicial a 3 ATR, registrado en Binance.</li>
               <li>Apalancamiento 2x en margen aislado: la liquidación queda mucho más lejos que el stop.</li>
               <li>Frenos: −3 % en el día o −6 % en la semana no abre más; −30 % desde el máximo cierra todo y se detiene.</li>
             </ul>
             <details class="more"><summary>Qué esperar (estudio 2020–2026)</summary>
-              <table class="table"><tr><th></th><th class="num">Cerebro 1</th><th class="num">Cerebro 2 (hoy)</th></tr>
-              <tr><td>Operaciones con ganancia</td><td class="num">35–39 %</td><td class="num up">65–68 %</td></tr>
-              <tr><td>Peor racha de pérdidas seguidas</td><td class="num">31</td><td class="num up">11</td></tr>
-              <tr><td>Peor caída (examen 2025–26)</td><td class="num">−18 %</td><td class="num up">−9 %</td></tr>
-              <tr><td>Rendimiento examen 2025–26</td><td class="num">+8,7 %</td><td class="num">+7,2 %</td></tr>
-              <tr><td>Rendimiento 2020–2024</td><td class="num">+33 %</td><td class="num">+13 %</td></tr></table>
-              <p class="tiny mute" style="margin-top:8px">El cerebro 2 gana muchas más veces y cae la mitad, a cambio de ceder parte de los movimientos gigantes. Medido con todas las monedas que existieron, comisiones incluidas.</p></details>
+              <table class="table"><tr><th></th><th class="num">Cerebro 2</th><th class="num">Cerebro 3 (hoy)</th></tr>
+              <tr><td>Operaciones con ganancia</td><td class="num">65–68 %</td><td class="num">61–66 %</td></tr>
+              <tr><td>Rendimiento 2020–2024</td><td class="num">+13,1 %</td><td class="num up">+17,1 %</td></tr>
+              <tr><td>Rendimiento examen 2025–26</td><td class="num">+7,2 %</td><td class="num up">+8,7 %</td></tr>
+              <tr><td>Peor caída 2020–2024</td><td class="num">−18,0 %</td><td class="num up">−17,3 %</td></tr>
+              <tr><td>Peor caída examen 2025–26</td><td class="num">−9,0 %</td><td class="num">−9,7 %</td></tr>
+              <tr><td>Con 240 USDT (mínimos de Binance)</td><td class="num">—</td><td class="num">+7 % a +12 % al año</td></tr></table>
+              <p class="tiny mute" style="margin-top:8px">El cerebro 3 deja correr más la parte que queda (el 2.º cobro a 4 ATR en vez de 3): captura más de cada tendencia con el mismo riesgo por operación. Con 240 USDT pierde las señales cuyo tamaño no llega al mínimo de orden de Binance (conserva 8 de cada 10). Medido con todas las monedas que existieron, comisiones incluidas.</p></details>
           </div></div></section>
         <section><h2>Posiciones abiertas</h2><div class="card scroll"><table class="table compacta"><thead><tr><th>Moneda</th><th>Apuesta</th><th class="num">Tamaño</th><th class="num">Entrada</th><th class="num">Precio</th><th class="num">Stop</th><th>Escalón</th><th class="num">Próximo cobro</th><th class="num">Ya cobrado</th><th class="num">Resultado</th></tr></thead><tbody id="fb-open"></tbody></table></div></section>
         <section><h2>Lo que vigila</h2><div class="card"><p class="small mute" id="fb-btc" style="margin-bottom:8px"></p><div class="scroll"><table class="table"><thead><tr><th>Moneda</th><th class="num">Precio</th><th>Estado</th><th class="num">Entra si cruza</th><th class="num">Sale si cruza</th></tr></thead><tbody id="fb-radar"></tbody></table></div></div></section>
@@ -190,7 +193,10 @@ App.registrar({
       B.pausa ? '<span class="chip bad"><i></i>Detenido por el freno del 30 %</span>' : B.bloqueo ? `<span class="chip warn"><i></i>${App.esc(B.bloqueo.split(":")[0])}</span>` : '<span class="chip ok"><i></i>Frenos sin activar</span>',
       `<span class="chip ${B.telegram ? "ok" : ""}"><i></i>${B.telegram ? "Avisos en su Telegram" : "Telegram sin conectar"}</span>`,
       `<span class="chip"><i></i>Próxima decisión en ${f.falta(prox - App.api.ahora())}</span>`].join(""));
-    App.texto($("#fb-eq"), f.usdt(eq)); App.texto($("#fb-eqs"), `capital asignado ${f.usdt(B.capital)}`);
+    App.texto($("#fb-eq"), f.usdt(eq)); App.texto($("#fb-eqs"), `capital asignado ${f.usdt(B.capital)}` + (B.operable != null ? ` · opera con ${f.usdt(B.operable)}` : ""));
+    const ah = B.ahorro || {};
+    App.texto($("#fb-ah"), f.usdt(ah.saldo || 0));
+    App.texto($("#fb-ahs"), ah.saldo ? `${f.usdt(ah.depositos)} de ganancias + ${f.usdt(ah.intereses)} de interés` : "aquí llega la ganancia cerrada, cada día");
     App.texto($("#fb-res"), f.usdt(eq - B.capital, true)); $("#fb-res").className = "num " + (r >= 0 ? "up" : "down");
     App.texto($("#fb-ress"), `${f.pct(r, 2)} · cerradas ${f.usdt(B.realizado, true)} · abiertas ${f.usdt(eq - B.capital - B.realizado, true)}`);
     App.texto($("#fb-dd"), f.pct(-Math.max(0, B.caida), 1)); $("#fb-dd").className = "num " + (B.caida > 0.1 ? "down" : "");
@@ -204,7 +210,7 @@ App.registrar({
       return `<tr><td>${App.coin(o.sym.slice(0, -4))}</td><td>${o.lado > 0 ? '<span class="tag up">Largo ↑</span>' : '<span class="tag down">Corto ↓</span>'}</td>
         <td class="num">${f.dinero(o.cant * o.p_in)}</td><td class="num">${f.precio(o.p_in)}</td><td class="num">${f.precio(o.vivo)}</td>
         <td class="num">${f.precio(o.stop)} <span class="faint">${f.pct(dist, 1)}</span></td>
-        <td>${["<span class=\"tag wait\">Esperando</span>", "<span class=\"tag up\">1/3 cobrado · sin riesgo</span>", "<span class=\"tag up\">2 cobros · ganancia asegurada</span>"][o.etapa || 0]}</td>
+        <td>${["<span class=\"tag wait\">Esperando</span>", "<span class=\"tag up\">1 cobro · sin riesgo</span>", "<span class=\"tag up\">2 cobros · asegurada</span>"][o.etapa || 0]}</td>
         <td class="num">${(o.etapa || 0) >= 2 ? '<span class="faint">corre libre</span>' : `${f.precio((o.etapa || 0) ? o.tp2 : o.tp1)} <span class="faint">${f.pct(((o.etapa || 0) ? o.tp2 : o.tp1) / o.vivo - 1, 1)}</span>`}</td>
         <td class="num ${(o.parcial || 0) > 0 ? "up" : "faint"}">${o.parcial ? f.dinero(o.parcial, true) : "—"}</td>
         <td class="num ${o.res >= 0 ? "up" : "down"}"><b>${f.dinero(o.res, true)}</b> <span class="faint">${f.pct(pct, 1)}</span></td></tr>`;

@@ -5,7 +5,7 @@ App.crecimiento = {
   IDEAS: [
     { n: 2, estado: "propuesta", prioridad: "1.º", t: "Plan de aportes automático", c: "t", ico: "rendimientos",
       que: "Separar un monto fijo cada mes (por ejemplo 50 USDT) y repartirlo entre los bots y la tesorería, siempre el mismo día.",
-      ejemplo: "Empiezas con 150 USDT y aportas 50 al mes. En 1 año habrás puesto 750 USDT; con un rendimiento prudente (+8 % al año) tendrías ~784. En 3 años: 1.950 puestos → ~2.207. En 5 años: 3.150 puestos → ~3.868. Lo que más se nota son tus aportes: el rendimiento suma encima.",
+      ejemplo: "Empiezas con 150 USDT y aportas 50 al mes. En 1 año habrás puesto 750 USDT; con un rendimiento prudente (+4 % al año) tendrías ~767. En 3 años: 1.950 puestos → ~2.076. En 5 años: 3.150 puestos → ~3.491. Lo que más se nota son tus aportes: el rendimiento suma encima.",
       cuanto: "Entre 5 % y 10 % de lo que ahorras cada mes. Si ahorras 500 USD al mes, entre 25 y 50 USDT.",
       riesgo: "Ninguno adicional. El riesgo es el de los bots donde cae el dinero.",
       pagina: "Calculadora (abajo), recordatorio el día del aporte y gráfica de lo aportado frente a lo ganado." },
@@ -64,7 +64,7 @@ App.registrar({
           <div class="legend" style="margin-top:14px"><span><i style="background:var(--faint)"></i>Solo lo que aportas</span><span><i style="background:#3b6cf6"></i>Prudente (+8 % al año)</span><span><i style="background:#0f9d6a"></i>Esperado (+13 % al año)</span></div>
           <div id="c-chart" class="chart md" style="margin-top:8px"></div></div>
         <div class="card"><h3>Resultado</h3><div class="scroll" style="margin-top:8px"><table class="table"><thead><tr><th>Plazo</th><th class="num">Aportado</th><th class="num">Prudente</th><th class="num">Esperado</th></tr></thead><tbody id="c-tabla"></tbody></table></div>
-          <p class="tiny faint" style="margin-top:8px">Prudente y esperado salen de las pruebas del bot de trading (+7 % a +13 % al año). Habrá años en rojo: esto es un promedio, no una promesa.</p>
+          <p class="tiny faint" style="margin-top:8px">Prudente y esperado salen de las pruebas del bot de trading con el cerebro 2 (+4 % a +9 % al año). Habrá años en rojo: esto es un promedio, no una promesa.</p>
           <h3 style="margin-top:18px">Cómo repartir (sugerido)</h3>
           <table class="table" style="margin-top:6px"><tbody>
             <tr><td class="wrap">Bot de trading (con tesorería para el efectivo quieto)</td><td class="num">60 %</td></tr>
@@ -104,7 +104,7 @@ App.registrar({
     if (firma === this.firma) return;
     this.firma = firma;
     const n = anos * 12, base = Date.UTC(2027, 0, 1), t = i => base + i * 30.44 * 864e5;
-    const p = C.proyectar(ini, mes, 0.08, n), e = C.proyectar(ini, mes, 0.13, n);
+    const p = C.proyectar(ini, mes, 0.04, n), e = C.proyectar(ini, mes, 0.09, n);
     if (this.g) this.g.poner([{ color: "#8b94a3", punteada: true, datos: p.map(x => [t(x.i), x.ap]) }, { color: "#3b6cf6", datos: p.map(x => [t(x.i), x.v]) }, { color: "#0f9d6a", area: true, datos: e.map(x => [t(x.i), x.v]) }]);
     const filas = [1, 3, 5, 10].filter(a => a <= anos).concat(anos > 10 || ![1, 3, 5, 10].includes(anos) ? [anos] : []);
     App.html($("#c-tabla"), [...new Set(filas)].map(a => { const i = a * 12; return `<tr><td>${a} año${a > 1 ? "s" : ""}</td><td class="num">${f.dinero(Math.round(p[i].ap))}</td><td class="num">${f.dinero(Math.round(p[i].v))}</td><td class="num up">${f.dinero(Math.round(e[i].v))}</td></tr>`; }).join(""));

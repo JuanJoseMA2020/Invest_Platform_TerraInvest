@@ -33,6 +33,23 @@ App.rendimientosTesoreria = function () {
   App.html($("#r-tfeed"), App.feed(T.eventos || []));
 };
 
+App.rendimientosAhorro = function () {
+  const $ = App.$, f = App.fmt, A = App.estado.fut && App.estado.fut.ahorro;
+  if (!A) { App.texto($("#r-anota"), "El ahorro aparece cuando el servidor publique el estado del bot de futuros."); return; }
+  App.texto($("#r-as"), f.usdt(A.saldo || 0));
+  App.texto($("#r-ass"), A.saldo ? `${f.usdt(A.depositos)} de ganancias del bot` : "todavía sin ganancias cerradas");
+  App.texto($("#r-ai"), f.usdt(A.intereses || 0));
+  App.texto($("#r-ais"), A.desde ? `desde ${f.fechaHora(A.desde)}` : "empieza con el primer depósito");
+  App.texto($("#r-at"), A.tasa != null ? f.pct(A.tasa, 2, false) : "—");
+  App.texto($("#r-anota"), A.saldo ? `Al ritmo de hoy, el ahorro gana ~${f.usdt((A.saldo || 0) * (A.tasa || 0))} al año sin riesgo de mercado.` : "Cuando el bot cierre su primera ganancia, aparece aquí al día siguiente.");
+  const puntos = [...(A.movs || []).map(([t, m]) => [t, m]), ...(A.dias || []).map(([d, g]) => [Date.parse(d + "T23:00:00Z"), g])].sort((a, b) => a[0] - b[0]);
+  let acum = 0; const serie = puntos.map(([t, m]) => { acum += m; return [t, acum]; });
+  const firma = App.estado.d.actualizado;
+  if (this.achart && firma !== this.afirma && serie.length) { this.afirma = firma; this.achart.poner([{ color: "#0f9d6a", area: true, datos: serie }]); }
+  App.html($("#r-amovs"), (A.movs || []).length ? App.feed((A.movs || []).slice().reverse().map(([t, m]) => ({ t, nivel: "info", texto: `Guardé ${f.usdt(m, true)} de ganancias del bot de futuros` })))
+    : '<p class="small mute">Aún no hay movimientos.</p>');
+};
+
 App.registrar({
   id: "rendimientos", titulo: "Rendimientos", corto: "Rentas", icono: "rendimientos", grupo: "Invertir",
   montar(el) {
@@ -41,8 +58,26 @@ App.registrar({
         <div class="card kpi"><span>Mejor en dólares, riesgo bajo</span><b id="r-k1" class="up">—</b><span id="r-k1s"></span></div>
         <div class="card kpi"><span>Binance Simple Earn (USDT)</span><b id="r-k2">—</b><span id="r-k2s"></span></div>
         <div class="card kpi"><span>Neutral con futuros de BTC, hoy</span><b id="r-k3">—</b><span>al año, cambia cada 8 horas</span></div>
-        <div class="card kpi"><span>Bot de trading (esperado)</span><b>7–13 %</b><span>al año, con riesgo de precio</span></div>
+        <div class="card kpi"><span>Bot de trading (esperado)</span><b>4–9 %</b><span>al año, con riesgo de precio</span></div>
       </div>
+      <section><h2>Ahorro de ganancias · lo que ganó el bot de futuros, a salvo</h2>
+        <div class="grid split">
+          <div class="card glow"><div class="row between top0"><div><div class="eyebrow">Zona segura</div><h3 style="margin-top:4px;font-size:18px">La ganancia cerrada deja de arriesgarse y gana interés</h3></div><span id="r-achip" class="chip info"><i></i>Simulado</span></div>
+            <div class="grid g3" style="margin-top:14px">
+              <div class="kpi"><span>Guardado</span><b id="r-as" class="num up">—</b><span id="r-ass"></span></div>
+              <div class="kpi"><span>Interés ganado</span><b id="r-ai" class="num up">—</b><span id="r-ais"></span></div>
+              <div class="kpi"><span>Tasa de hoy</span><b id="r-at" class="num">—</b><span>Simple Earn flexible (USDT)</span></div></div>
+            <div id="r-achart" class="chart sm" style="margin-top:12px"></div>
+            <p class="tiny faint" id="r-anota" style="margin-top:6px"></p></div>
+          <div class="card"><h3>Cómo funciona</h3><p class="sub">Así se protege lo ganado (marca de agua alta, el estándar de los fondos).</p>
+            <ol class="steps" style="margin-top:12px">
+              <li><div>Cada día, la <b>ganancia ya cerrada</b> del bot de futuros que supera lo guardado pasa al ahorro.</div></li>
+              <li><div>El bot <b>ya no la usa para operar</b>: el tamaño de cada apuesta sale solo del capital que queda.</div></li>
+              <li><div>Si después pierde, <b>el ahorro no se toca</b>; las ganancias nuevas primero reponen el capital y solo lo que sobre se guarda.</div></li>
+              <li><div>El ahorro gana el interés de <b>Simple Earn flexible</b>, que se puede sacar cuando quieras.</div></li></ol>
+            <div class="note info small" style="margin-top:12px">La cuenta demo no tiene Simple Earn: hoy el dinero queda apartado en la billetera de futuros y el interés se simula con la tasa real. Con dinero real, el traspaso a Simple Earn se activa cuando digas «pasa a dinero real».</div>
+            <div id="r-amovs" style="margin-top:12px;max-height:220px;overflow:auto"></div></div>
+        </div></section>
       <section><h2>Tesorería automática · el efectivo del bot trabajando</h2>
         <div class="grid split">
           <div class="card glow"><div class="row between top0"><div><div class="eyebrow">Simulada con datos reales</div><h3 style="margin-top:4px;font-size:18px">Lo que habría ganado el efectivo quieto del bot</h3></div><span id="r-tchip" class="chip info"><i></i>Simulada</span></div>
@@ -83,9 +118,10 @@ App.registrar({
     App.$("#r-seg", el).onclick = ev => { const b = ev.target.closest("button"); if (!b) return; App.rendimientos.filtro = b.dataset.f; el.querySelectorAll("#r-seg button").forEach(x => x.classList.toggle("on", x === b)); this.firma = null; this.pintar(); };
     ["#r-monto", "#r-meses"].forEach(id => App.$(id, el).addEventListener("input", () => this.pintar()));
     this.tchart = App.lineas(App.$("#r-tchart", el), { formato: x => x.toFixed(2) + " USDT" });
+    this.achart = App.lineas(App.$("#r-achart", el), { formato: x => x.toFixed(2) + " USDT" });
     this.pintar();
   },
-  pintarTesoreria() { App.rendimientosTesoreria.call(this); },
+  pintarTesoreria() { App.rendimientosTesoreria.call(this); App.rendimientosAhorro.call(this); },
   mostrar() { App.futuros.tick(false).then(() => this.pintar()).catch(() => {}); },
   pintar() {
     if (!this.montado) return;

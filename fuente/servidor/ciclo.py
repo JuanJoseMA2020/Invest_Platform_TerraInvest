@@ -75,8 +75,57 @@ class BotFuturos:
         return es.niveles(op, f.tp1_atr, f.tp1_frac, f.tp2_atr, f.tp2_frac, r["paso"])
 
     def patrimonio(self) -> float:
+        """Todo lo del bot: capital + ganancia cerrada + posiciones abiertas + intereses del ahorro."""
         capital = self.db.get("capital", self.f.capital)
-        return capital + self.db.realizado(self.modo, self.db.get("inicio", 0)) + sum(self.no_realizado(o) for o in self.abiertas())
+        return (capital + self.db.realizado(self.modo, self.db.get("inicio", 0)) + sum(self.no_realizado(o) for o in self.abiertas())
+                + self.ahorro()["intereses"])
+
+    # ---- ahorro de ganancias (marca de agua alta)
+    def ahorro(self) -> dict:
+        return self.db.get("ahorro") or {"depositos": 0.0, "intereses": 0.0, "t": None, "dias": {}, "movs": []}
+
+    def operable(self) -> float:
+        """Lo que el bot puede arriesgar: el patrimonio menos lo que ya esta guardado en ahorro."""
+        a = self.ahorro()
+        return self.patrimonio() - a["depositos"] - a["intereses"]
+
+    def barrer_ganancias(self) -> float:
+        """Una vez al dia: la ganancia CERRADA que supera lo ya guardado pasa a ahorro. Si despues hay perdidas, el ahorro no
+        se toca; las ganancias nuevas primero reponen el capital y solo lo que sobre se guarda."""
+        if not self.f.ahorro:
+            return 0.0
+        a = self.ahorro()
+        realizado = self.db.realizado(self.modo, self.db.get("inicio", 0))
+        monto = realizado - a["depositos"]
+        if monto < 1.0:   # menos de 1 USDT espera al dia siguiente
+            return 0.0
+        a["depositos"] += monto
+        a["movs"] = (a["movs"] + [[self.ahora, round(monto, 4)]])[-200:]
+        a["t"] = a["t"] or self.ahora
+        self.db.set("ahorro", a)
+        saldo = a["depositos"] + a["intereses"]
+        self.nota(tarjeta("🔒", f"Ganancia a ahorro · {con_signo(monto)} USDT", "La ganancia cerrada pasó a la zona segura: el bot ya no la arriesga",
+                          [("Ahorro total", f"<b>{num(saldo)} USDT</b>"), ("Rinde", "interés de Simple Earn (se ve en Rendimientos)"),
+                           ("Capital operando", f"<b>{num(self.operable())} USDT</b>")]))
+        return monto
+
+    def intereses_ahorro(self, tasa: dict | None) -> None:
+        """Interes del ahorro desde la ultima vez, con la tasa de Simple Earn flexible (simulado en la cuenta demo)."""
+        a = self.ahorro()
+        saldo = a["depositos"] + a["intereses"]
+        if not tasa or a["t"] is None:
+            return
+        dt = max(0, self.ahora - a["t"])
+        if saldo > 0 and dt:
+            tasa_anual = tesoreria.tasa_efectiva(tasa, saldo)
+            g = saldo * tasa_anual * dt / (365 * DIA)
+            a["intereses"] += g
+            dia = time.strftime("%Y-%m-%d", time.gmtime(self.ahora / 1000))
+            a["dias"][dia] = a["dias"].get(dia, 0.0) + g
+            a["dias"] = dict(sorted(a["dias"].items())[-400:])
+            a["tasa"] = tasa_anual
+        a["t"] = self.ahora
+        self.db.set("ahorro", a)
 
     def bruto(self) -> float:
         return sum(o["cant"] * self.marcas.get(o["sym"], o["p_in"]) for o in self.abiertas())
@@ -85,6 +134,15 @@ class BotFuturos:
         self.db.evento(texto, nivel)
         if telegram:
             self.aviso.enviar(texto)
+
+    def nota_unica(self, clave: str, texto: str, nivel: str = "aviso", cada: int = 7 * DIA) -> None:
+        """Un mismo problema (ej. «no pude abrir HYPE») va a Telegram una sola vez por periodo; en la pagina queda siempre."""
+        vistos = self.db.get("avisos_vistos", {}) or {}
+        enviar = vistos.get(clave, 0) < self.ahora - cada
+        if enviar:
+            vistos[clave] = self.ahora
+            self.db.set("avisos_vistos", {k: v for k, v in vistos.items() if v >= self.ahora - 30 * DIA})
+        self.nota(texto, nivel, telegram=enviar)
 
     # ------------------------------------------------------------------ ciclo
     def correr(self) -> None:
@@ -97,6 +155,7 @@ class BotFuturos:
         self.revisar_abiertas()
         if self.db.get("dia_procesado") != self.hoy:
             self.decidir_dia()
+            self.barrer_ganancias()
             self.db.set("dia_procesado", self.hoy)
         self.freno_total()
         e = self.patrimonio()
@@ -125,6 +184,9 @@ class BotFuturos:
             "papel: simulo con los precios reales de Binance, sin cuenta"
         self.nota(tarjeta("⚙️", "Bot de futuros encendido", f"Capital asignado: <b>{num(capital, 0)} USDT</b>",
                           [("Dónde", f"<b>{donde}</b>"), ("Decide", "<b>una vez al día</b>, al cierre de la vela diaria (7:00 p. m. de Colombia)"),
+                           ("Cobra", f"<b>un tercio</b> a {num(self.f.tp1_atr, 2)} ATR (lo demás ya no puede perder) y "
+                                     f"<b>un tercio del resto</b> a {num(self.f.tp2_atr, 0)} ATR; lo último corre libre"),
+                           ("Ahorro", "la ganancia cerrada pasa <b>cada día</b> a la zona segura y deja de arriesgarse"),
                            ("Vigila", "<b>cada 15 minutos</b> los stops y los cobros")]))
 
     def mercado(self) -> None:
@@ -156,14 +218,14 @@ class BotFuturos:
 
     # ------------------------------------------------------------------ posiciones
     def revisar_abiertas(self) -> None:
+        if self.modo == "demo":
+            h = self.cuenta.huerfanas({o["sym"] for o in self.abiertas()})
+            if h["canceladas"]:
+                self.db.evento("Cancelé órdenes sueltas (sin posición) en " + ", ".join(s[:-4] for s in h["canceladas"]) + ".", "info")
+            for sym in h["sin_registro"]:
+                self.nota_unica(f"sin_registro:{sym}", tarjeta("⚠️", f"Posición sin registro · {sym[:-4]}",
+                                "Hay una posición en Binance que el bot no abrió o no tiene anotada. No la toco: revísala en la app."))
         posiciones = self.cuenta.api.posiciones() if self.modo == "demo" else None
-        if not self.db.get("cerebro2"):
-            self.db.set("cerebro2", self.ahora)
-            self.nota(tarjeta("⚙️", "Cerebro 2 activado", "Cobro en escalones para ganar muchas veces y perder pocas",
-                              [("1.er cobro", "<b>un tercio</b> al ganar 1 ATR; lo que queda <b>ya no puede perder</b>"),
-                               ("2.º cobro", "<b>la mitad del resto</b> a 3 ATR; el stop asegura ganancia"),
-                               ("Lo último", "<b>corre libre</b> hasta que la tendencia se rompa"),
-                               ("Dónde", "los cobros quedan <b>registrados en Binance</b>: se ejecutan en el pico")]))
         for op in self.abiertas():
             pos = (posiciones or {}).get(op["sym"])
             if pos and not (op["p_in"] > 0):   # entrada sin precio confirmado: se toma el de Binance
@@ -193,6 +255,10 @@ class BotFuturos:
                 continue
             for _ in range(3):   # deja en Binance el stop y los cobros de la etapa; si un cobro se ejecuta, se aplica y se repite
                 fills = self.cuenta.asegurar_ordenes(op, reglas, nv, op["stop"], marca)
+                if getattr(self.cuenta, "ultimo_error", None):
+                    self.nota_unica(f"stop:{op['sym']}", tarjeta("⚠️", f"Stop rechazado · {op['sym'][:-4]}", self.cuenta.ultimo_error +
+                                    ". Por seguridad cerré lo que quedaba abierto."), "error", DIA)
+                    self.cuenta.ultimo_error = None
                 for f in fills:
                     cerrada = self.aplicar(op, f, nv)
                     if cerrada:
@@ -205,7 +271,7 @@ class BotFuturos:
     def aplicar(self, op: dict, f: dict, nv: dict) -> bool:
         """Aplica un cobro parcial (nueva etapa y nuevo stop) o el cierre. Devuelve True si la posicion quedo cerrada."""
         if f["tipo"] in ("stop", "fuera"):
-            motivo = "Tocó el stop" if f["tipo"] == "stop" else "Cerrada fuera del bot"
+            motivo = "Tocó el stop" if f["tipo"] == "stop" else "Binance la cerró (sin detalle del precio)"
             if f["tipo"] == "stop" and (op.get("etapa") or 0) >= 1:
                 motivo = "Tocó el stop protegido (ya había cobrado)"
             self.registrar_cierre(op, f["p"], f["com"], motivo, f["t"])
@@ -215,13 +281,18 @@ class BotFuturos:
         op["parcial"] = (op.get("parcial") or 0.0) + bruto
         op["comision"] += f["com"]
         op["cant"] = max(0.0, op["cant"] - f["q"])
-        op["etapa"] = 1 if f["tipo"] == "tp1" else 2
-        op["stop"] = nv["stop1"] if op["etapa"] == 1 else nv["stop2"]
-        self.db.actualizar(op["id"], parcial=op["parcial"], comision=op["comision"], cant=op["cant"], etapa=op["etapa"],
+        antes = op.get("etapa") or 0
+        if f["tipo"] != "parcial":
+            op["etapa"] = max(antes, 1 if f["tipo"] == "tp1" else 2)
+            op["stop"] = nv["stop1"] if op["etapa"] == 1 else nv["stop2"]
+        self.db.actualizar(op["id"], parcial=op["parcial"], comision=op["comision"], cant=op["cant"], etapa=op.get("etapa") or 0,
                            stop=op["stop"], ids=op["ids"])
         if op["cant"] <= 1e-12:
             self.registrar_cierre(op, f["p"], 0.0, "Cobró todo", f["t"])
             return True
+        if f["tipo"] == "parcial" or op["etapa"] == antes:   # un pedazo de un cobro ya avisado: solo queda en la pagina
+            self.db.evento(f"Binance cobró otro pedazo de {base}: {num(f['q'], 6)} a {precio_txt(f['p'])} ({con_signo(bruto - f['com'])} USDT).", "info")
+            return False
         neto = bruto - f["com"]
         escalon = "1.er" if op["etapa"] == 1 else "2.º"
         filas = [("Cerré", f"<b>{num(100 * f['q'] / (op.get('cant_ini') or f['q']), 0)} %</b> a {precio_txt(f['p'])} (entrada {precio_txt(op['p_in'])})")]
@@ -265,7 +336,7 @@ class BotFuturos:
             return False
         precio = self.marcas.get(m.sym, m.precio)
         m = dataclasses.replace(m, precio=precio)   # el tamaño y el stop se calculan con el precio de ahora
-        e = self.patrimonio()
+        e = self.operable()   # el ahorro no se arriesga
         cant, stop, porque = es.tamano(e, self.bruto(), m, lado, reglas, self.f.riesgo, self.f.stop_atr, self.f.peso_max, self.f.exposicion_max)
         if porque:
             self.db.evento(f"No abrí {m.sym[:-4]}: {porque}.", "info")
@@ -278,7 +349,8 @@ class BotFuturos:
         try:
             r = self.cuenta.abrir(m.sym, lado, cant, stop, reglas, precio, self.f.apalancamiento)
         except (ErrorBinance, RuntimeError) as ex:
-            self.nota(tarjeta("⚠️", f"No pude abrir {m.sym[:-4]}", f"Binance respondió: {getattr(ex, 'msg', None) or ex}. Lo reintento en la próxima decisión."), "error")
+            self.nota_unica(f"abrir:{m.sym}", tarjeta("⚠️", f"No pude abrir {m.sym[:-4]}",
+                            f"Binance respondió: {getattr(ex, 'msg', None) or ex}. Lo reintento cada día; este aviso no se repite en 7 días."), "error")
             return False
         r["ids"]["stop_ini"] = stop
         op_id = self.db.abrir(modo=self.modo, sym=m.sym, lado=lado, t_in=self.ahora, p_in=r["p_in"], cant=r["cant"], stop=stop, atr=m.atr,
@@ -423,9 +495,18 @@ class BotFuturos:
             "telegram": self.aviso.activo,
             "reglas": {k: getattr(self.f, k) for k in ("apalancamiento", "riesgo", "stop_atr", "canal_entrada", "canal_salida", "filtro_dias",
                                                        "universo", "freno_diario", "freno_semanal", "freno_total", "max_posiciones",
-                                                       "tp1_atr", "tp1_frac", "tp2_atr", "tp2_frac", "filtro_mercado")},
+                                                       "tp1_atr", "tp1_frac", "tp2_atr", "tp2_frac", "filtro_mercado", "ahorro")},
             "cuenta": self.cuenta.cuenta() if self.modo == "demo" else None,
+            "operable": self.operable(),
+            "ahorro": self._ahorro_publico(),
         }
+
+    def _ahorro_publico(self) -> dict:
+        a = self.ahorro()
+        saldo = a["depositos"] + a["intereses"]
+        return {"activo": self.f.ahorro, "modo": "simulado" if self.modo == "demo" else self.modo, "saldo": saldo,
+                "depositos": a["depositos"], "intereses": a["intereses"], "tasa": a.get("tasa"), "desde": a["t"],
+                "movs": a["movs"][-30:], "dias": [[k, round(v, 6)] for k, v in a["dias"].items()][-90:]}
 
 
 def respaldar(db: Almacen, raiz, aviso: Aviso, hoy: str, nombre: str = "futuros") -> None:
@@ -523,9 +604,10 @@ def main(argv: list[str]) -> int:
         traceback.print_exc()
         texto = f"⚠️ Error en el ciclo de futuros: {type(e).__name__}: {str(e)[:200]}"
         db.evento(texto, "error")
-        if db.get("ultimo_aviso_error", 0) < bot.ahora - 3600_000:
+        ultimo = db.get("ultimo_aviso_error", {}) or {}
+        if not isinstance(ultimo, dict) or ultimo.get("texto") != texto or ultimo.get("t", 0) < bot.ahora - DIA:
             aviso.enviar(texto)
-            db.set("ultimo_aviso_error", bot.ahora)
+            db.set("ultimo_aviso_error", {"texto": texto, "t": bot.ahora})
     # publicacion (aunque el ciclo haya fallado: la pagina muestra el error)
     estado = {"actualizado": ahora_ms(), "version": 1}
     try:
@@ -552,7 +634,10 @@ def main(argv: list[str]) -> int:
             tdb.set("tasas", t)
         T = tesoreria.Tesoreria(tdb)
         T.ciclo(bot_spot.caja(cfg.publicar.bot_db), t["datos"].get("USDT"), bot.ahora)
+        bot.intereses_ahorro(t["datos"].get("USDT"))
         estado["tesoreria"] = {**(T.estado() or {}), "tasas": t["datos"]}
+        if isinstance(estado.get("futuros"), dict) and "ahorro" in estado["futuros"]:
+            estado["futuros"]["ahorro"] = bot._ahorro_publico()
     except Exception as e:  # noqa: BLE001
         tdb.evento(f"No pude actualizar la tesorería: {type(e).__name__}: {e}", "aviso")
     try:

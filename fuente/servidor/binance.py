@@ -158,6 +158,15 @@ class Demo(Publico):
                 out.append({"orden": x["orderId"], "tipo": x["type"], "precio": float(x.get("stopPrice") or 0), "cantidad": float(x.get("origQty") or 0)})
         return out
 
+    def simbolos_con_ordenes(self) -> set[str]:
+        """Monedas que tienen alguna orden abierta (condicional o clasica)."""
+        out = set()
+        try:
+            out |= {x["symbol"] for x in self.firmado("GET", "/fapi/v1/openAlgoOrders")}
+        except ErrorBinance:
+            pass
+        return out | {x["symbol"] for x in self.firmado("GET", "/fapi/v1/openOrders")}
+
     def cancelar(self, sym: str, o: dict) -> None:
         try:
             if o.get("algo"):

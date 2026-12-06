@@ -3,8 +3,9 @@
   Papel  sin llaves: simula con los precios reales de Binance (comision, deslizamiento, stops, cobros y financiacion).
   Demo   con llaves: ordenes de verdad en la cuenta Demo de Binance; el stop y los cobros quedan registrados en Binance.
 
-Cerebro 2: cada posicion tiene un stop y hasta dos tomas de ganancia parciales. `revisar` devuelve, en orden, lo que se
-ejecuto desde la ultima vez (cobro 1, cobro 2, stop); el bot lo aplica uno por uno.
+Cada posicion tiene un stop y hasta dos tomas de ganancia parciales. `revisar` devuelve, en orden, lo que se ejecuto desde
+la ultima vez (cobro 1, cobro 2, un pedazo de cobro, stop); el bot lo aplica uno por uno. En la demo manda Binance: la
+cantidad abierta alli es la verdad.
 """
 from __future__ import annotations
 
@@ -98,12 +99,18 @@ class Papel:
     def asegurar_ordenes(self, op: dict, reglas: dict, nv: dict, stop: float, precio: float) -> list[dict]:
         return []   # en papel, los cobros y el stop los vigila `revisar`
 
+    def huerfanas(self, del_bot: set[str]) -> dict:
+        return {"canceladas": [], "sin_registro": []}
+
 
 class DemoCuenta:
     modo = "demo"
 
+    espera = 3   # segundos para dejar terminar una orden que Binance ejecuta en pedazos
+
     def __init__(self, api: Demo):
         self.api = api
+        self.ultimo_error: str | None = None
 
     def preparar(self) -> None:
         self.api.sincronizar()
@@ -138,6 +145,7 @@ class DemoCuenta:
         return p, q, com
 
     def abrir(self, sym: str, lado: int, cant: float, stop: float, reglas: dict, precio: float, apal: int) -> dict:
+        self.limpiar(sym)   # ordenes sueltas de una posicion anterior impiden preparar la moneda
         self.api.preparar(sym, apal)
         t0 = self.api_ahora()
         orden = self.api.mercado(sym, "BUY" if lado > 0 else "SELL", texto_num(cant, reglas["paso"]))
@@ -157,39 +165,55 @@ class DemoCuenta:
         op["ids"]["ult"] = self.api_ahora()
         return {"p_out": p, "comision": com}
 
+    def _en_binance(self, sym: str, posiciones: dict | None) -> float:
+        pos = (posiciones or {}).get(sym)
+        return abs(float(pos["positionAmt"])) if pos else 0.0
+
     def revisar(self, op: dict, ahora: int, precio: float, posiciones: dict | None = None, nv: dict | None = None,
                 stop_ini: float | None = None) -> list[dict]:
-        """Compara lo que Binance tiene abierto con lo que el bot cree tener. Si es menos, se ejecuto un cobro o el stop:
-        se leen las operaciones de cierre (agrupadas por orden) desde la ultima revision."""
-        pos = (posiciones or {}).get(op["sym"])
-        en_binance = abs(float(pos["positionAmt"])) if pos else 0.0
+        """Binance manda: lo que queda abierto alli es la verdad. Si queda menos de lo que el bot cree, se cobro una parte o
+        se cerro. La etapa se deduce de lo que queda (no del orden de las operaciones), asi un cobro que Binance ejecuta en
+        varios pedazos, o dos cobros seguidos, se registran bien. El precio sale de las operaciones de cierre reales."""
+        en_binance = self._en_binance(op["sym"], posiciones)
+        if en_binance >= op["cant"] - 1e-12:
+            return []
+        time.sleep(self.espera)   # deja terminar una orden que se este ejecutando en pedazos y vuelve a mirar
+        en_binance = self._en_binance(op["sym"], self.api.posiciones())
         if en_binance >= op["cant"] - 1e-12:
             return []
         lado_cierre = "SELL" if op["lado"] > 0 else "BUY"
         desde = int(op["ids"].get("ult") or op["t_in"])
-        ordenes: dict = {}
+        q_t = pq = com = 0.0
+        t_ult = 0
         for t in self.api.operaciones(op["sym"], desde):
             if t["side"] == lado_cierre and int(t["time"]) > desde:
-                g = ordenes.setdefault(t["orderId"], {"q": 0.0, "pq": 0.0, "com": 0.0, "t": 0})
-                g["q"] += float(t["qty"])
-                g["pq"] += float(t["price"]) * float(t["qty"])
-                g["com"] += float(t["commission"]) if t.get("commissionAsset") == "USDT" else 0.0
-                g["t"] = max(g["t"], int(t["time"]))
+                q_t += float(t["qty"])
+                pq += float(t["price"]) * float(t["qty"])
+                com += float(t["commission"]) if t.get("commissionAsset") == "USDT" else 0.0
+                t_ult = max(t_ult, int(t["time"]))
+        cerrado = op["cant"] - en_binance
+        # precio medio de lo cerrado: el de las operaciones reales; si Binance no las muestra todas, el resto a precio de marca
+        p = (pq + max(0.0, cerrado - q_t) * precio) / max(cerrado, q_t) if q_t else precio
+        t = t_ult or ahora
+        op["ids"]["ult"] = t
+        paso = (nv or {}).get("paso") or 1e-9
+        if en_binance <= paso / 2:   # ya no queda nada
+            return [{"tipo": "stop" if q_t else "fuera", "p": p, "q": op["cant"], "com": com, "t": t}]
         etapa, cant, fills = op.get("etapa") or 0, op["cant"], []
-        for g in sorted(ordenes.values(), key=lambda g: g["t"]):
-            q = min(g["q"], cant)
-            cant -= q
-            tipo = "stop" if cant <= 1e-9 else ("tp1" if etapa == 0 else "tp2")
-            if tipo != "stop":
-                etapa += 1
-            fills.append({"tipo": tipo, "p": g["pq"] / g["q"], "q": q, "com": g["com"], "t": g["t"]})
-            if tipo == "stop":
-                break
-        if not fills and en_binance <= 1e-12:   # cerrada fuera del bot sin operaciones visibles
-            fills.append({"tipo": "fuera", "p": precio, "q": cant, "com": 0.0, "t": ahora})
-        if fills:
-            op["ids"]["ult"] = max(f["t"] for f in fills)
-        return fills
+        if nv:
+            ini = op.get("cant_ini") or op["cant"]
+            resto1, resto2 = ini - nv["q1"], ini - nv["q1"] - nv["q2"]
+            nueva = 2 if en_binance <= resto2 + paso / 2 else 1 if en_binance <= resto1 + paso / 2 else etapa
+            if etapa == 0 and nueva >= 1:
+                q = max(0.0, cant - max(resto1, en_binance))
+                fills.append({"tipo": "tp1", "q": q})
+                cant -= q
+            if nueva == 2 and etapa <= 1:
+                fills.append({"tipo": "tp2", "q": max(0.0, cant - en_binance)})
+                cant = en_binance
+        if cant - en_binance > 1e-12:   # un pedazo de cobro sin cambiar de etapa
+            fills.append({"tipo": "parcial", "q": cant - en_binance})
+        return [{**f, "q": round(f["q"], 12), "p": p, "com": com * f["q"] / cerrado, "t": t} for f in fills if f["q"] > 1e-12]
 
     def financiacion(self, op: dict, ahora: int) -> float:
         desde = (op.get("t_fin") or op["t_in"]) + 1
@@ -204,9 +228,15 @@ class DemoCuenta:
         ordenes = self.api.condicionales(sym)
         fills = []
         # 1) cobros pendientes
-        pendientes = [("tp1", nv["tp1"], nv["q1"])] if etapa == 0 else []
+        # lo que FALTA cobrar en cada escalon segun lo que de verdad queda (si Binance ya cobro un pedazo, solo el resto)
+        ini = op.get("cant_ini") or op["cant"]
+        resto1, resto2 = ini - nv["q1"], ini - nv["q1"] - nv["q2"]
+        pendientes = []
+        if etapa == 0:
+            pendientes.append(("tp1", nv["tp1"], self._paso(min(nv["q1"], op["cant"] - resto1), paso)))
         if etapa <= 1:
-            pendientes.append(("tp2", nv["tp2"], nv["q2"]))
+            ya = pendientes[0][2] if pendientes else 0.0
+            pendientes.append(("tp2", nv["tp2"], self._paso(min(nv["q2"], op["cant"] - ya - resto2), paso)))
         pendientes = [x for x in pendientes if x[2] >= reglas.get("min_cant", paso)]
         for tipo, nivel, q in list(pendientes):
             if (lado > 0 and precio >= nivel) or (lado < 0 and precio <= nivel):   # ya paso el nivel: se cobra ahora
@@ -231,14 +261,39 @@ class DemoCuenta:
                 self.api.cancelar(sym, o)
             try:
                 op["ids"].update(self.api.poner_stop(sym, lado_cierre, texto_num(stop, tick)))
-            except ErrorBinance:   # sin stop no se queda abierta
+            except ErrorBinance as e:   # sin stop no se queda abierta
+                self.ultimo_error = f"Binance rechazó el stop de {sym[:-4]} ({e.code}: {e.msg})"
+                hay = self._en_binance(sym, self.api.posiciones())
+                if hay <= paso / 2:   # Binance ya la cerro: lo registra la proxima revision
+                    self.api.quitar_stops(sym)
+                    return fills
                 t0 = self.api_ahora()
-                orden = self.api.mercado(sym, lado_cierre, texto_num(op["cant"], paso), reducir=True)
+                orden = self.api.mercado(sym, lado_cierre, texto_num(hay, paso), reducir=True)
                 p, qq, com = self._llenado(sym, orden, t0 - 60_000)
                 self.api.quitar_stops(sym)
                 fills.append({"tipo": "stop", "p": p, "q": qq, "com": com, "t": self.api_ahora()})
                 op["ids"]["ult"] = self.api_ahora()
         return fills
+
+    @staticmethod
+    def _paso(x: float, paso: float) -> float:
+        return max(0.0, round(math.floor(x / paso + 1e-6) * paso, 12))
+
+    def limpiar(self, sym: str) -> None:
+        """Cancela ordenes condicionales que quedaron sueltas (sin posicion): impiden volver a abrir la moneda."""
+        if self._en_binance(sym, self.api.posiciones()) <= 0:
+            self.api.quitar_stops(sym)
+
+    def huerfanas(self, del_bot: set[str]) -> dict:
+        """Revision general de la cuenta: ordenes sueltas de monedas sin posicion (se cancelan) y posiciones que el bot no
+        tiene anotadas (no se tocan, se avisa: podrian ser tuyas)."""
+        posiciones = self.api.posiciones()
+        canceladas = []
+        for sym in sorted(self.api.simbolos_con_ordenes()):
+            if sym not in posiciones and sym not in del_bot:
+                self.api.quitar_stops(sym)
+                canceladas.append(sym)
+        return {"canceladas": canceladas, "sin_registro": sorted(s for s in posiciones if s not in del_bot)}
 
     def api_ahora(self) -> int:
         return int(time.time() * 1000) + self.api.offset

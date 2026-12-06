@@ -45,7 +45,7 @@ despliegue/             desplegar.sh (servidor), publicar_pagina.sh (GitHub Page
 ```
 plataforma/servidor/    código (lo reemplaza cada despliegue)
 .venv/                  entorno de Python propio
-datos/futuros.db        base del bot de futuros   ·   datos/copias/  copia diaria (se guardan 7)
+datos/futuros.db        base del bot de futuros (sin copias en el servidor: los lunes se envía una al chat y se borra)
 publicacion/            repositorio local de la rama «estado»
 llaves.env              llaves de la cuenta demo y del Telegram de futuros (permisos 600; las escribe «Conectar futuros»)
 ~/.ssh/terra_estado     llave que solo puede escribir en el repositorio de la página
@@ -53,6 +53,21 @@ llaves.env              llaves de la cuenta demo y del Telegram de futuros (perm
 
 Comandos útiles (por SSH): `systemctl list-timers plataforma.timer` · `journalctl -u plataforma.service -n 30` ·
 `cd ~/plataforma && .venv/bin/python -m plataforma.servidor.ciclo --probar`.
+
+## Bot de futuros (dic-2026)
+
+- **Cerebro 3:** canal de 20 días a favor de Bitcoin (filtro ±5 % de su media de 100 días). Cobra un tercio a 1,25 ATR (el
+  stop pasa a la entrada) y un tercio del resto a 4 ATR (el stop asegura +1,25 ATR); lo último sale con el canal de 10 días.
+  Estudio: `scripts/investigacion/futuros_v3.py` (2020-24 +17,1 % al año, examen 2025-26 +8,7 %, gana 61-66 %).
+- **Capital 240 USDT:** mínimo operable 200 (con los mínimos de orden de Binance conserva 8 de cada 10 operaciones) + 20 %.
+  `python -m scripts.investigacion.futuros_v3 capital tp1=1.25 tp2=4 frac2=0.33`.
+- **Ahorro de ganancias (marca de agua alta):** cada día la ganancia cerrada que supera lo ya guardado pasa a `ahorro`
+  (kv de futuros.db). El tamaño de las operaciones sale de `operable()` = patrimonio − ahorro. Las pérdidas no tocan el
+  ahorro. Interés con la tasa de Simple Earn flexible (simulado: la cuenta demo no tiene Earn). Con dinero real faltará el
+  traspaso futuros → Simple Earn por API, que se activa solo con «pasa a dinero real».
+- **Binance manda:** `DemoCuenta.revisar` deduce cobros y etapa de la cantidad abierta en Binance (no del orden de las
+  operaciones), los cobros pendientes se calculan sobre lo que de verdad queda y cada ciclo cancela órdenes sueltas.
+  Un mismo error llega a Telegram una vez por periodo (`nota_unica`); en la página queda siempre.
 
 ## Reglas
 

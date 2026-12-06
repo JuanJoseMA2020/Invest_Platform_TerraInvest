@@ -13,7 +13,7 @@ RAIZ = Path(os.environ.get("PLATAFORMA_RAIZ", Path.home() / "plataforma"))   # e
 
 @dataclass(frozen=True)
 class Futuros:
-    capital: float = 1000.0
+    capital: float = 240.0
     apalancamiento: int = 2
     riesgo: float = 0.0075
     stop_atr: float = 3.0
@@ -26,10 +26,11 @@ class Futuros:
     universo: int = 10
     ventana_volumen: int = 60
     historia_min: int = 120
-    tp1_atr: float = 1.0
+    tp1_atr: float = 1.25
     tp1_frac: float = 0.33
-    tp2_atr: float = 3.0
-    tp2_frac: float = 0.5
+    tp2_atr: float = 4.0
+    tp2_frac: float = 0.33
+    ahorro: bool = True       # barrido diario de la ganancia cerrada a ahorro
     filtro_mercado: float = 0.05
     freno_diario: float = 0.03
     freno_semanal: float = 0.06

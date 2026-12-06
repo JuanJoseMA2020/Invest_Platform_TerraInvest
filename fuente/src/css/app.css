@@ -80,7 +80,7 @@ button,input,select{font:inherit;color:inherit}
 .chip.warn{color:var(--warn);background:var(--warn-bg);border-color:transparent} .chip.warn i{background:var(--warn)}
 button.chip{cursor:pointer;font:inherit;font-size:12.5px;font-weight:550} button.chip:hover{filter:brightness(.97)}
 .grid{display:grid;gap:16px}
-.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))} .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))} .g4{grid-template-columns:repeat(4,minmax(0,1fr))} .g5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .split{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)} .split2{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .between{justify-content:space-between} .grow{flex:1} .top0{align-items:flex-start}
 .stack{display:flex;flex-direction:column;gap:16px}
@@ -180,7 +180,8 @@ body.privado .ticker .num{filter:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ============================================================ pantallas pequeñas */
-@media (max-width:1100px){ .g4{grid-template-columns:repeat(2,minmax(0,1fr))} .main{padding:28px 24px 96px} .topbar{padding:0 24px} }
+@media (max-width:1300px){ .g5{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:1100px){ .g4,.g5{grid-template-columns:repeat(2,minmax(0,1fr))} .main{padding:28px 24px 96px} .topbar{padding:0 24px} }
 @media (max-width:900px){
   .app{grid-template-columns:minmax(0,1fr)} .wrapmain{width:100vw;overflow-x:hidden}
   .side{position:fixed;inset:auto 0 0 0;height:auto;flex-direction:row;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);justify-content:space-around;gap:0;background:var(--top-bg);backdrop-filter:saturate(1.4) blur(14px)}
@@ -279,3 +280,6 @@ section>h2:before{content:"";width:5px;height:18px;border-radius:3px;background:
 
 /* tablas anchas (posiciones de futuros): menos relleno para que quepan sin desplazarse */
 .table.compacta th,.table.compacta td{padding-left:9px;padding-right:9px}
+
+/* fila de 5 tarjetas (futuros): numeros un poco menores para que no se partan */
+.g5 .kpi b{font-size:clamp(20px,1.9vw,28px)}
