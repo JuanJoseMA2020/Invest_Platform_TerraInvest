@@ -29,7 +29,7 @@ App.registrar({
         <div class="card"><h3>Qué esperar de cada uno</h3><p class="sub">Medido con datos de 2020 a 2026; el pasado no garantiza el futuro.</p>
           <table class="table" style="margin-top:8px"><tbody>
             <tr><td>Bot de trading</td><td class="wrap small">Gana <b>6 de cada 10</b> operaciones; <b>+4 % a +9 %</b> al año, caídas de hasta ~12 %.</td></tr>
-            <tr><td>Bot de futuros</td><td class="wrap small">Gana <b>6 de cada 10</b> operaciones; <b>+7 % a +12 %</b> al año con 240 USDT, caídas de hasta ~15 %. Gana también cuando el mercado baja y <b>guarda lo ganado</b> en ahorro.</td></tr>
+            <tr><td>Bot de futuros</td><td class="wrap small">Gana <b>6 de cada 10</b> operaciones; <b>+7 % a +9 %</b> al año con 100 USDT, caídas de hasta ~13 %. Gana también cuando el mercado baja y <b>guarda lo ganado</b> en ahorro.</td></tr>
             <tr><td>Rendimientos</td><td class="wrap small"><b>3 % a 5 %</b> al año en dólares digitales; riesgo bajo pero no cero.</td></tr>
             <tr><td>Señales</td><td class="wrap small">En prueba: necesitan acertar más del <b>55,6 %</b> para ganar.</td></tr></tbody></table>
           <div class="note info small" style="margin-top:12px">Todo corre en <b>cuentas de práctica</b>. Pasar a dinero real es una decisión tuya, después de ver resultados aquí.</div></div>

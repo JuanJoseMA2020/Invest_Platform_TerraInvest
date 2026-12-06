@@ -19,8 +19,8 @@ MESES_MINIMOS = 3
 ESPERADO = {
     "trading": {"nombre": "Bot de trading", "texto": "+4 % a +9 % al año ganando 6 de cada 10 operaciones (cerebro 2)", "bajo": 0.04,
                 "alto": 0.09, "caida": 0.12, "ops_mes": 6},
-    "futuros": {"nombre": "Bot de futuros", "texto": "+7 % a +12 % al año ganando 6 de cada 10 operaciones (cerebro 3, 240 USDT)",
-                "bajo": 0.07, "alto": 0.12, "caida": 0.15, "ops_mes": 8},
+    "futuros": {"nombre": "Bot de futuros", "texto": "+7 % a +9 % al año ganando 6 de cada 10 operaciones (cerebro 3, 100 USDT)",
+                "bajo": 0.07, "alto": 0.09, "caida": 0.13, "ops_mes": 5},
 }
 
 

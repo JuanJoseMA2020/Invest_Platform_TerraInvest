@@ -59,8 +59,9 @@ Comandos útiles (por SSH): `systemctl list-timers plataforma.timer` · `journal
 - **Cerebro 3:** canal de 20 días a favor de Bitcoin (filtro ±5 % de su media de 100 días). Cobra un tercio a 1,25 ATR (el
   stop pasa a la entrada) y un tercio del resto a 4 ATR (el stop asegura +1,25 ATR); lo último sale con el canal de 10 días.
   Estudio: `scripts/investigacion/futuros_v3.py` (2020-24 +17,1 % al año, examen 2025-26 +8,7 %, gana 61-66 %).
-- **Capital 240 USDT:** mínimo operable 200 (con los mínimos de orden de Binance conserva 8 de cada 10 operaciones) + 20 %.
-  `python -m scripts.investigacion.futuros_v3 capital tp1=1.25 tp2=4 frac2=0.33`.
+- **Capital 100 USDT** (lo que el dueño pondría de verdad): con los mínimos de orden de Binance y el tope de 1 % toma 6 de
+  cada 10 señales, ~5 operaciones al mes, +7 a +9 % al año, caída ~13 % (240 tomaría 9 de 10; 50 casi ninguna).
+  `python -m scripts.investigacion.futuros_v3 capital 50,100,150,240 tp1=1.25 tp2=4 frac2=0.33`.
 - **Ahorro de ganancias (marca de agua alta):** cada día la ganancia cerrada que supera lo ya guardado pasa a `ahorro`
   (kv de futuros.db). El tamaño de las operaciones sale de `operable()` = patrimonio − ahorro. Las pérdidas no tocan el
   ahorro. Interés con la tasa de Simple Earn flexible (simulado: la cuenta demo no tiene Earn). Con dinero real faltará el

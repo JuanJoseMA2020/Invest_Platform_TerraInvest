@@ -13,7 +13,7 @@ RAIZ = Path(os.environ.get("PLATAFORMA_RAIZ", Path.home() / "plataforma"))   # e
 
 @dataclass(frozen=True)
 class Futuros:
-    capital: float = 240.0
+    capital: float = 100.0
     apalancamiento: int = 2
     riesgo: float = 0.0075
     stop_atr: float = 3.0
